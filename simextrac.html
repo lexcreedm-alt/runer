@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Extractor de Extractos PDF</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.css">
@@ -132,6 +133,8 @@
   .action-btn.danger:hover { box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
   .action-btn.info { background: linear-gradient(135deg, #3b82f6, #2563eb); }
   .action-btn.info:hover { box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); }
+  .action-btn.word { background: linear-gradient(135deg, #2563eb, #1e40af); }
+  .action-btn.word:hover { box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); }
   
   .documents-grid {
     display: grid;
@@ -387,6 +390,20 @@
     transition: width 0.3s;
   }
   
+  .info-box {
+    background: rgba(59, 130, 246, 0.08);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.82rem;
+    color: #93c5fd;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .info-box strong { color: #60a5fa; }
+  
   @media (max-width: 640px) {
     header h1 { font-size: 1.5rem; }
     .documents-grid { grid-template-columns: 1fr; }
@@ -400,6 +417,11 @@
     <h1>📄 Extractor de Extractos PDF</h1>
     <p>Extrae información clave de Avisos de Funcionamiento COFEPRIS, Acuses SAT y otros documentos</p>
   </header>
+
+  <div class="info-box">
+    <span>ℹ️</span>
+    <span><strong>Cálculo de hojas:</strong> 1 página = 1 hoja · 2 páginas = 1 hoja · 3 páginas = 2 hojas · 4 páginas = 2 hojas (se cuentan por ambos lados).</span>
+  </div>
 
   <div class="upload-zone" id="uploadZone">
     <div class="upload-icon">📁</div>
@@ -440,8 +462,8 @@
 
   <div class="actions-bar">
     <button class="action-btn" id="copyAllExtractBtn">📋 Copiar extractos</button>
-    <button class="action-btn info" id="copyAllFullBtn">📑 Copiar todo (extracto + páginas)</button>
-    <button class="action-btn secondary" id="exportBtn">💾 Exportar a TXT</button>
+    <button class="action-btn info" id="copyAllFullBtn">📑 Copiar todo</button>
+    <button class="action-btn word" id="exportWordBtn">📝 Exportar a Word</button>
     <button class="action-btn danger" id="clearBtn">🗑️ Limpiar todo</button>
   </div>
 
@@ -494,6 +516,14 @@ const progressFill = document.getElementById('progressFill');
 const searchBox = document.getElementById('searchBox');
 const toast = document.getElementById('toast');
 const modal = document.getElementById('modal');
+
+// ============ CÁLCULO DE HOJAS ============
+// Lógica: 1 página = 1 hoja, 2 páginas = 1 hoja, 3 páginas = 2 hojas, 4 páginas = 2 hojas
+// Es decir: Math.ceil(paginas / 2)
+function calcularHojas(paginas) {
+  if (!paginas || paginas <= 0) return 0;
+  return Math.ceil(paginas / 2);
+}
 
 // ============ EVENTOS DE CARGA ============
 uploadZone.addEventListener('click', (e) => {
@@ -563,7 +593,7 @@ async function handleFiles(files) {
       
       const classification = classifyDocument(fullText, numPages);
       doc.pages = numPages;
-      doc.sheets = numPages;
+      doc.sheets = calcularHojas(numPages);
       doc.type = classification.type;
       doc.extract = classification.extract;
       doc.fullText = fullText;
@@ -641,7 +671,6 @@ function classifyDocument(text, numPages) {
       const anio = dateMatch[3];
       fechaTexto = convertirFechaCompleta(dia, mes, anio);
     } else {
-      // Try numeric date format DD/MM/YYYY
       const numDateMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
       if (numDateMatch) {
         const dia = parseInt(numDateMatch[1]);
@@ -687,7 +716,6 @@ function analyzeDocumentContent(text) {
   analysis.wordCount = cleanText.split(/\s+/).length;
   analysis.charCount = cleanText.length;
   
-  // 1. DETECTAR TIPO DE DOCUMENTO
   const docTypes = [
     { pattern: /CONTRATO|CONVENIO/i, type: 'Contrato/Convenio' },
     { pattern: /FACTURA|INVOICE/i, type: 'Factura' },
@@ -733,7 +761,6 @@ function analyzeDocumentContent(text) {
     }
   }
   
-  // 2. EXTRAER TÍTULOS (primeras líneas significativas)
   const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
   const titleCandidates = lines.slice(0, 20).filter(l => {
     const len = l.length;
@@ -744,52 +771,41 @@ function analyzeDocumentContent(text) {
   });
   analysis.titles = titleCandidates.slice(0, 4);
   
-  // 3. EXTRAER RFCs
   const rfcRegex = /\b[A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3}\b/g;
   analysis.entities.rfcs = [...new Set(cleanText.match(rfcRegex) || [])].slice(0, 10);
   
-  // 4. EXTRAER CURPs
   const curpRegex = /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g;
   analysis.entities.curps = [...new Set(cleanText.match(curpRegex) || [])].slice(0, 5);
   
-  // 5. EXTRAER TELÉFONOS
   const phoneRegex = /(?:\+?52\s?)?(?:\(\d{2,3}\)|\d{2,3})[\s.\-]?\d{3,4}[\s.\-]?\d{4}\b/g;
   analysis.entities.phones = [...new Set(cleanText.match(phoneRegex) || [])].slice(0, 5);
   
-  // 6. EXTRAER EMAILS
   const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
   analysis.entities.emails = [...new Set(cleanText.match(emailRegex) || [])].slice(0, 5);
   
-  // 7. EXTRAER FECHAS NUMÉRICAS
   const dateRegex = /\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/g;
   analysis.entities.dates = [...new Set(cleanText.match(dateRegex) || [])].slice(0, 5);
   
-  // 8. EXTRAER FECHAS EN TEXTO
   const textDateRegex = /\b(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})\b/gi;
   analysis.entities.textDates = [...new Set(cleanText.match(textDateRegex) || [])].slice(0, 3);
   
-  // 9. EXTRAER MONTOS
   const amountRegex = /\$\s?[\d,]+(?:\.\d{2})?(?:\s+(?:MXN|USD|EUR))?/g;
   analysis.entities.amounts = [...new Set(cleanText.match(amountRegex) || [])].slice(0, 5);
   
-  // 10. EXTRAER NOMBRES DE PERSONAS
   const people = new Set();
   
-  // Patrón: "Nombre(s): X" + "Primer apellido: Y" + "Segundo apellido: Z"
   const fullPersonRegex = /Nombre\(s\)\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*)[\s\S]{0,200}?Primer\s+[Aa]pellido\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)[\s\S]{0,200}?Segundo\s+[Aa]pellido\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)/g;
   let match;
   while ((match = fullPersonRegex.exec(cleanText)) !== null) {
     people.add(`${match[1].trim()} ${match[2].trim()} ${match[3].trim()}`);
   }
   
-  // Patrón con títulos: "Lic./C./Ing./Dr./Mtro./Mtra. X Y Z"
   const titlePersonRegex = /(?:Lic\.|C\.|Ing\.|Dr\.|Dra\.|Mtro\.|Mtra\.|Arq\.|Licda\.)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/g;
   while ((match = titlePersonRegex.exec(cleanText)) !== null) {
     const name = match[1].trim();
     if (name.length > 3 && name.length < 80) people.add(name);
   }
   
-  // Patrón: "Nombre: X Y Z" (sin apellidos separados)
   const simpleNameRegex = /(?:Nombre(?:s)?|Representante|Director|Gerente|Solicitante)\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/g;
   while ((match = simpleNameRegex.exec(cleanText)) !== null) {
     const name = match[1].trim();
@@ -800,7 +816,6 @@ function analyzeDocumentContent(text) {
   
   analysis.people = [...people].slice(0, 10);
   
-  // 11. EXTRAER EMPRESAS
   const companies = new Set();
   const companyRegex = /(?:Raz[óo]n\s+social|Denominaci[óo]n|Empresa|Nombre\s+del\s+establecimiento|Denominaci[óo]n\/Raz[óo]n\s+Social)\s*:?\s*([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\s.,&]+?)(?:\n|Representante|RFC|Domicilio|Calle|Tel[ée]fono|C\.P\.|$)/gim;
   while ((match = companyRegex.exec(cleanText)) !== null) {
@@ -811,12 +826,10 @@ function analyzeDocumentContent(text) {
   }
   analysis.companies = [...companies].slice(0, 5);
   
-  // 12. EXTRAER CÓDIGOS POSTALES
   const cpRegex = /(?:C[óo]digo\s+[Pp]ostal|C\.P\.?|CP)\s*:?\s*(\d{5})/g;
   const cps = [...new Set(cleanText.match(cpRegex) || [])];
   analysis.addresses = cps.map(cp => `C.P. ${cp}`).slice(0, 5);
   
-  // 13. PALABRAS CLAVE más frecuentes
   const stopwords = new Set(['de','la','el','en','y','que','los','del','se','las','por','un','con','para','su','no','es','al','como','mas','o','si','sin','sobre','entre','hasta','desde','son','fue','ser','ha','hay','este','esta','eso','esa','the','and','of','to','a','is','it','for','are','was','be','has','had','but','were','been','have','they','she','he','we','you','i','me','my','your','his','her','our','their','them','who','which','what','when','where','why','how','all','each','every','both','few','more','most','other','some','such','nor','not','only','own','same','so','than','too','very','can','will','just','don','should','now','url','http','https','www','com','mx','gob','tipo','nombre','numero','fecha','datos','pagina','paginas']);
   const words = cleanText.toLowerCase().split(/\s+/).filter(w => w.length > 5 && !stopwords.has(w) && !/^\d+$/.test(w) && !/^[\-\_\.,;:]+$/.test(w));
   const wordFreq = {};
@@ -826,7 +839,6 @@ function analyzeDocumentContent(text) {
     .slice(0, 12)
     .map(([w]) => w);
   
-  // 14. RESUMEN: primeras líneas significativas
   const meaningfulLines = lines.filter(l => {
     if (l.length < 20 || l.length > 500) return false;
     if (/^---/.test(l)) return false;
@@ -843,7 +855,6 @@ function buildOtherExtract(text, numPages, analysis) {
   let extract = `📋 ${analysis.detectedType.toUpperCase()}\n`;
   extract += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
   
-  // Títulos detectados
   if (analysis.titles.length > 0) {
     extract += `\n📌 ENCABEZADO/TÍTULO:\n`;
     analysis.titles.slice(0, 3).forEach(t => {
@@ -854,7 +865,6 @@ function buildOtherExtract(text, numPages, analysis) {
     });
   }
   
-  // Resumen del contenido
   if (analysis.summary) {
     extract += `\n📝 CONTENIDO PRINCIPAL:\n`;
     const summaryLines = analysis.summary.split('\n').slice(0, 4);
@@ -866,62 +876,52 @@ function buildOtherExtract(text, numPages, analysis) {
     });
   }
   
-  // Empresas
   if (analysis.companies.length > 0) {
     extract += `\n🏢 EMPRESAS/RAZONES SOCIALES:\n`;
     analysis.companies.forEach(c => { extract += `  • ${c}\n`; });
   }
   
-  // Personas
   if (analysis.people.length > 0) {
     extract += `\n👥 PERSONAS MENCIONADAS:\n`;
     analysis.people.forEach(p => { extract += `  • ${p}\n`; });
   }
   
-  // RFCs
   if (analysis.entities.rfcs.length > 0) {
     extract += `\n🆔 RFCs ENCONTRADOS:\n`;
     analysis.entities.rfcs.forEach(r => { extract += `  • ${r}\n`; });
   }
   
-  // CURPs
   if (analysis.entities.curps.length > 0) {
     extract += `\n🪪 CURPs ENCONTRADAS:\n`;
     analysis.entities.curps.forEach(c => { extract += `  • ${c}\n`; });
   }
   
-  // Fechas
   const allDates = [...(analysis.entities.textDates || []), ...analysis.entities.dates];
   if (allDates.length > 0) {
     extract += `\n📅 FECHAS DETECTADAS:\n`;
     [...new Set(allDates)].forEach(d => { extract += `  • ${d}\n`; });
   }
   
-  // Montos
   if (analysis.entities.amounts.length > 0) {
     extract += `\n💰 MONTOS:\n`;
     analysis.entities.amounts.forEach(a => { extract += `  • ${a}\n`; });
   }
   
-  // Contactos
   if (analysis.entities.phones.length > 0 || analysis.entities.emails.length > 0) {
     extract += `\n📞 CONTACTO:\n`;
     analysis.entities.phones.forEach(p => { extract += `  • Tel: ${p}\n`; });
     analysis.entities.emails.forEach(e => { extract += `  • Email: ${e}\n`; });
   }
   
-  // Direcciones
   if (analysis.addresses.length > 0) {
     extract += `\n📍 UBICACIONES:\n`;
     analysis.addresses.forEach(a => { extract += `  • ${a}\n`; });
   }
   
-  // Palabras clave
   if (analysis.keywords.length > 0) {
     extract += `\n🔑 PALABRAS CLAVE:\n  ${analysis.keywords.join(', ')}\n`;
   }
   
-  // Estadísticas
   extract += `\n📊 ESTADÍSTICAS:\n`;
   extract += `  • Palabras: ${analysis.wordCount.toLocaleString('es-MX')}\n`;
   extract += `  • Caracteres: ${analysis.charCount.toLocaleString('es-MX')}\n`;
@@ -988,14 +988,8 @@ function convertirFechaCompleta(dia, mes, anio) {
     const miles = parseInt(anioStr.substring(0, 2));
     const centenas = parseInt(anioStr.substring(2, 4));
     const milesTexto = { 
-      19: 'diecinueve', 
-      20: 'dos mil', 
-      21: 'veintiún', 
-      22: 'veintidós',
-      23: 'veintitrés',
-      24: 'veinticuatro',
-      25: 'veinticinco',
-      26: 'veintiséis'
+      19: 'diecinueve', 20: 'dos mil', 21: 'veintiún', 22: 'veintidós',
+      23: 'veintitrés', 24: 'veinticuatro', 25: 'veinticinco', 26: 'veintiséis'
     };
     const milesStr = milesTexto[miles] || numeroATexto(miles);
     const centStr = centenas === 0 ? '' : numeroATexto(centenas);
@@ -1006,7 +1000,7 @@ function convertirFechaCompleta(dia, mes, anio) {
 }
 
 function getPagesText(doc) {
-  return `El documento contiene ${doc.pages} página(s) y ${doc.sheets} hoja(s).`;
+  return `El documento contiene ${doc.pages} página(s), lo que equivale a ${doc.sheets} hoja(s).`;
 }
 
 function getFullText(doc) {
@@ -1106,7 +1100,7 @@ function updateStats() {
   document.getElementById('statOther').textContent = documents.filter(d => d.type === 'other').length;
 }
 
-// ============ EVENT DELEGATION PARA BOTONES DINÁMICOS ============
+// ============ EVENT DELEGATION ============
 documentsGrid.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
@@ -1117,18 +1111,10 @@ documentsGrid.addEventListener('click', (e) => {
   if (isNaN(index) || !documents[index]) return;
   
   switch (action) {
-    case 'copyExtract':
-      copyExtract(index);
-      break;
-    case 'copyPages':
-      copyPages(index);
-      break;
-    case 'viewFull':
-      viewFull(index);
-      break;
-    case 'deleteDoc':
-      deleteDoc(index);
-      break;
+    case 'copyExtract': copyExtract(index); break;
+    case 'copyPages': copyPages(index); break;
+    case 'viewFull': viewFull(index); break;
+    case 'deleteDoc': deleteDoc(index); break;
   }
 });
 
@@ -1148,8 +1134,8 @@ searchBox.addEventListener('input', (e) => {
 });
 
 // ============ ACCIONES GLOBALES ============
-document.getElementById('copyAllExtractBtn').addEventListener('click', () => {
-  const filtered = documents.filter(doc => {
+function getFilteredReadyDocs() {
+  return documents.filter(doc => {
     const matchFilter = currentFilter === 'all' || doc.type === currentFilter;
     const term = currentSearch.toLowerCase();
     const matchSearch = !term || 
@@ -1157,62 +1143,249 @@ document.getElementById('copyAllExtractBtn').addEventListener('click', () => {
       doc.extract.toLowerCase().includes(term);
     return matchFilter && matchSearch && doc.status === 'ready';
   });
-  
+}
+
+document.getElementById('copyAllExtractBtn').addEventListener('click', () => {
+  const filtered = getFilteredReadyDocs();
   if (filtered.length === 0) {
     showToast('No hay extractos para copiar', 'error');
     return;
   }
   
   const allText = filtered.map((doc, i) => {
-    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n${doc.extract}\n`;
+    return `=== Documento ${i + 1}: ${doc.name} ===\n${doc.extract}\n`;
   }).join('\n' + '='.repeat(60) + '\n\n');
   
   copyToClipboard(allText, `✓ Extractos de ${filtered.length} documento(s) copiados`);
 });
 
 document.getElementById('copyAllFullBtn').addEventListener('click', () => {
-  const filtered = documents.filter(doc => {
-    const matchFilter = currentFilter === 'all' || doc.type === currentFilter;
-    const term = currentSearch.toLowerCase();
-    const matchSearch = !term || 
-      doc.name.toLowerCase().includes(term) || 
-      doc.extract.toLowerCase().includes(term);
-    return matchFilter && matchSearch && doc.status === 'ready';
-  });
-  
+  const filtered = getFilteredReadyDocs();
   if (filtered.length === 0) {
     showToast('No hay documentos para copiar', 'error');
     return;
   }
   
   const allText = filtered.map((doc, i) => {
-    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n[EXTRACTO]\n${doc.extract}\n\n[PÁGINAS Y HOJAS]\n${getPagesText(doc)}\n`;
+    return `=== Documento ${i + 1}: ${doc.name} ===\n\n[EXTRACTO]\n${doc.extract}\n\n[PÁGINAS Y HOJAS]\n${getPagesText(doc)}\n`;
   }).join('\n' + '='.repeat(60) + '\n\n');
   
   copyToClipboard(allText, `✓ Información completa de ${filtered.length} documento(s) copiada`);
 });
 
-document.getElementById('exportBtn').addEventListener('click', () => {
-  const filtered = documents.filter(doc => doc.status === 'ready');
+// ============ EXPORTAR A WORD ============
+document.getElementById('exportWordBtn').addEventListener('click', async () => {
+  const filtered = getFilteredReadyDocs();
   if (filtered.length === 0) {
     showToast('No hay documentos para exportar', 'error');
     return;
   }
   
-  const allText = filtered.map((doc, i) => {
-    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n[EXTRACTO]\n${doc.extract}\n\n[PÁGINAS Y HOJAS]\n${getPagesText(doc)}\n`;
-  }).join('\n' + '='.repeat(60) + '\n\n');
-  
-  const blob = new Blob([allText], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `extractos_pdf_${new Date().toISOString().slice(0,10)}.txt`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast(`✓ ${filtered.length} documento(s) exportado(s)`);
+  try {
+    showToast('⏳ Generando archivo Word...');
+    
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle, PageBreak } = docx;
+    
+    const children = [];
+    
+    // Título del documento
+    children.push(
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: 'EXTRACTO DE DOCUMENTOS PDF',
+            bold: true,
+            size: 32,
+            color: '1E40AF',
+            font: 'Calibri'
+          })
+        ],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 }
+      }),
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: `Generado el: ${new Date().toLocaleString('es-MX')}`,
+            italics: true,
+            size: 20,
+            color: '64748B',
+            font: 'Calibri'
+          })
+        ],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 200 }
+      }),
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: `Total de documentos: ${filtered.length}`,
+            size: 22,
+            color: '334155',
+            font: 'Calibri'
+          })
+        ],
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 400 },
+        border: {
+          bottom: { style: BorderStyle.SINGLE, size: 6, color: '3B82F6' }
+        }
+      })
+    );
+    
+    // Contenido de cada documento
+    filtered.forEach((doc, i) => {
+      // Número y nombre del documento
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: `Documento ${i + 1}`,
+              bold: true,
+              size: 24,
+              color: '1E40AF',
+              font: 'Calibri'
+            })
+          ],
+          spacing: { before: 300, after: 100 }
+        }),
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: 'Nombre: ',
+              bold: true,
+              size: 22,
+              font: 'Calibri'
+            }),
+            new TextRun({
+              text: doc.name,
+              size: 22,
+              font: 'Calibri'
+            })
+          ],
+          spacing: { after: 200 }
+        })
+      );
+      
+      // Extracto
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: 'Extracto:',
+              bold: true,
+              size: 22,
+              color: '059669',
+              font: 'Calibri'
+            })
+          ],
+          spacing: { after: 100 }
+        })
+      );
+      
+      // Dividir extracto en líneas para preservar formato
+      const extractLines = doc.extract.split('\n');
+      extractLines.forEach(line => {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: line || ' ',
+                size: 20,
+                font: 'Calibri'
+              })
+            ],
+            spacing: { after: 40 }
+          })
+        );
+      });
+      
+      // Número de hojas
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: 'Número de hojas: ',
+              bold: true,
+              size: 22,
+              color: '7C3AED',
+              font: 'Calibri'
+            }),
+            new TextRun({
+              text: `${doc.sheets}`,
+              bold: true,
+              size: 24,
+              color: '7C3AED',
+              font: 'Calibri'
+            }),
+            new TextRun({
+              text: ` hoja(s) (${doc.pages} página(s))`,
+              size: 20,
+              color: '64748B',
+              font: 'Calibri'
+            })
+          ],
+          spacing: { before: 200, after: 200 },
+          border: {
+            bottom: { style: BorderStyle.SINGLE, size: 2, color: 'CBD5E1' }
+          }
+        })
+      );
+      
+      // Salto de página entre documentos (excepto el último)
+      if (i < filtered.length - 1) {
+        children.push(
+          new Paragraph({
+            children: [new PageBreak()]
+          })
+        );
+      }
+    });
+    
+    const docFile = new Document({
+      creator: 'Extractor de Extractos PDF',
+      title: 'Extractos de Documentos PDF',
+      description: 'Extractos generados automáticamente',
+      styles: {
+        default: {
+          document: {
+            run: {
+              font: 'Calibri',
+              size: 22
+            }
+          }
+        }
+      },
+      sections: [{
+        properties: {
+          page: {
+            margin: {
+              top: 1440,
+              right: 1440,
+              bottom: 1440,
+              left: 1440
+            }
+          }
+        },
+        children: children
+      }]
+    });
+    
+    const blob = await Packer.toBlob(docFile);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `extractos_pdf_${new Date().toISOString().slice(0,10)}.docx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    showToast(`✓ ${filtered.length} documento(s) exportado(s) a Word`);
+  } catch (err) {
+    console.error('Error al exportar Word:', err);
+    showToast('Error al generar Word: ' + err.message, 'error');
+  }
 });
 
 document.getElementById('clearBtn').addEventListener('click', () => {
