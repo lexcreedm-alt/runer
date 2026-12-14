@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extractor de Extractos PDF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+    color: #e2e8f0;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .container { max-width: 1400px; margin: 0 auto; }
+  
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+    padding: 32px 20px;
+    background: rgba(30, 41, 59, 0.5);
+    border-radius: 20px;
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    backdrop-filter: blur(10px);
+  }
+  header h1 {
+    font-size: 2.2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  header p { color: #94a3b8; font-size: 0.95rem; }
+  
+  .upload-zone {
+    background: rgba(30, 41, 59, 0.6);
+    border: 2px dashed rgba(148, 163, 184, 0.3);
+    border-radius: 20px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    margin-bottom: 24px;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: #60a5fa;
+    background: rgba(96, 165, 250, 0.08);
+    transform: translateY(-2px);
+  }
+  .upload-icon { font-size: 3rem; margin-bottom: 12px; display: inline-block; }
+  .upload-zone h3 { font-size: 1.2rem; margin-bottom: 8px; color: #f1f5f9; }
+  .upload-zone p { color: #94a3b8; font-size: 0.9rem; }
+  .upload-zone input { display: none; }
+  
+  .stats-bar { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+  .stat-card {
+    flex: 1;
+    min-width: 140px;
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 14px;
+    padding: 16px 20px;
+    backdrop-filter: blur(10px);
+  }
+  .stat-label { font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-value { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
+  .stat-value.blue { color: #60a5fa; }
+  .stat-value.purple { color: #a78bfa; }
+  .stat-value.pink { color: #f472b6; }
+  .stat-value.green { color: #4ade80; }
+  
+  .filters { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; align-items: center; }
+  .filter-btn {
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+    padding: 10px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .filter-btn:hover { background: rgba(96, 165, 250, 0.1); border-color: #60a5fa; }
+  .filter-btn.active {
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    border-color: transparent;
+    color: white;
+  }
+  .search-box {
+    flex: 1;
+    min-width: 200px;
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #e2e8f0;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-family: inherit;
+  }
+  .search-box::placeholder { color: #64748b; }
+  .search-box:focus { outline: none; border-color: #60a5fa; }
+  
+  .actions-bar { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; }
+  .action-btn {
+    background: linear-gradient(135deg, #10b981, #059669);
+    border: none;
+    color: white;
+    padding: 10px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: all 0.2s;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .action-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3); }
+  .action-btn.secondary { background: linear-gradient(135deg, #64748b, #475569); }
+  .action-btn.secondary:hover { box-shadow: 0 4px 12px rgba(100, 116, 139, 0.3); }
+  .action-btn.danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
+  .action-btn.danger:hover { box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3); }
+  .action-btn.info { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+  .action-btn.info:hover { box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); }
+  
+  .documents-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 16px;
+  }
+  
+  .doc-card {
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 16px;
+    padding: 20px;
+    backdrop-filter: blur(10px);
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    animation: fadeIn 0.4s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .doc-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(96, 165, 250, 0.3);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
+  .doc-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #60a5fa, #a78bfa);
+  }
+  .doc-card.type-cofepris::before { background: linear-gradient(90deg, #3b82f6, #06b6d4); }
+  .doc-card.type-sat::before { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+  .doc-card.type-other::before { background: linear-gradient(90deg, #10b981, #06b6d4); }
+  .doc-card.type-error::before { background: linear-gradient(90deg, #ef4444, #dc2626); }
+  
+  .doc-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12px;
+    gap: 10px;
+  }
+  .doc-number {
+    background: rgba(96, 165, 250, 0.15);
+    color: #60a5fa;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .doc-type-badge {
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+  .badge-cofepris { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+  .badge-sat { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+  .badge-other { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+  .badge-loading { background: rgba(168, 85, 247, 0.2); color: #c084fc; }
+  .badge-error { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+  
+  .doc-name {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #f1f5f9;
+    margin-bottom: 12px;
+    word-break: break-word;
+    line-height: 1.4;
+  }
+  
+  .doc-extract {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: #cbd5e1;
+    margin-bottom: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .doc-extract::-webkit-scrollbar { width: 6px; }
+  .doc-extract::-webkit-scrollbar-track { background: transparent; }
+  .doc-extract::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 3px; }
+  
+  .doc-pages-box {
+    background: rgba(168, 85, 247, 0.08);
+    border: 1px solid rgba(168, 85, 247, 0.25);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pages-info {
+    display: flex;
+    gap: 14px;
+    font-size: 0.85rem;
+    color: #c4b5fd;
+    font-weight: 600;
+  }
+  .pages-info span { display: flex; align-items: center; gap: 5px; }
+  .pages-info strong { color: #a78bfa; font-size: 1rem; }
+  
+  .doc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .doc-btn {
+    flex: 1;
+    min-width: 70px;
+    background: rgba(96, 165, 250, 0.15);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    color: #60a5fa;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .doc-btn:hover { background: rgba(96, 165, 250, 0.25); }
+  .doc-btn.pages-btn {
+    background: rgba(168, 85, 247, 0.15);
+    border-color: rgba(168, 85, 247, 0.3);
+    color: #c4b5fd;
+  }
+  .doc-btn.pages-btn:hover { background: rgba(168, 85, 247, 0.25); }
+  .doc-btn.delete {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #f87171;
+  }
+  .doc-btn.delete:hover { background: rgba(239, 68, 68, 0.2); }
+  
+  .empty-state { text-align: center; padding: 60px 20px; color: #64748b; grid-column: 1/-1; }
+  .empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+  
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: white;
+    padding: 14px 22px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    transform: translateX(400px);
+    transition: transform 0.3s ease;
+    z-index: 1000;
+    max-width: 400px;
+  }
+  .toast.show { transform: translateX(0); }
+  .toast.error { background: linear-gradient(135deg, #ef4444, #dc2626); }
+  
+  .modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal.active { display: flex; }
+  .modal-content {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 20px;
+    padding: 28px;
+    max-width: 900px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    position: relative;
+  }
+  .modal-close {
+    position: absolute;
+    top: 16px; right: 16px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #f87171;
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+  .modal h2 { font-size: 1.3rem; margin-bottom: 16px; padding-right: 40px; color: #f1f5f9; word-break: break-word; }
+  .modal-section { margin-bottom: 20px; }
+  .modal-section-title {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 8px;
+    font-weight: 700;
+  }
+  .modal-extract {
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 12px;
+    padding: 16px;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: #cbd5e1;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+  .modal-pages {
+    background: rgba(168, 85, 247, 0.08);
+    border: 1px solid rgba(168, 85, 247, 0.25);
+    border-radius: 12px;
+    padding: 14px 16px;
+    color: #c4b5fd;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .modal-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  
+  .progress-bar {
+    height: 4px;
+    background: rgba(148, 163, 184, 0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 12px;
+    display: none;
+  }
+  .progress-bar.active { display: block; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #60a5fa, #a78bfa);
+    width: 0%;
+    transition: width 0.3s;
+  }
+  
+  @media (max-width: 640px) {
+    header h1 { font-size: 1.5rem; }
+    .documents-grid { grid-template-columns: 1fr; }
+    body { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📄 Extractor de Extractos PDF</h1>
+    <p>Extrae información clave de Avisos de Funcionamiento COFEPRIS, Acuses SAT y otros documentos</p>
+  </header>
+
+  <div class="upload-zone" id="uploadZone">
+    <div class="upload-icon">📁</div>
+    <h3>Arrastra hasta 20 archivos PDF aquí</h3>
+    <p>o haz clic para seleccionar archivos</p>
+    <input type="file" id="fileInput" accept="application/pdf" multiple>
+    <div class="progress-bar" id="progressBar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Total Documentos</div>
+      <div class="stat-value blue" id="statTotal">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">COFEPRIS</div>
+      <div class="stat-value purple" id="statCofepris">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">SAT</div>
+      <div class="stat-value pink" id="statSat">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Otros</div>
+      <div class="stat-value green" id="statOther">0</div>
+    </div>
+  </div>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="all">📋 Todos</button>
+    <button class="filter-btn" data-filter="cofepris">🏥 COFEPRIS</button>
+    <button class="filter-btn" data-filter="sat">💼 SAT</button>
+    <button class="filter-btn" data-filter="other">📄 Otros</button>
+    <input type="text" class="search-box" id="searchBox" placeholder="🔍 Buscar por nombre o contenido...">
+  </div>
+
+  <div class="actions-bar">
+    <button class="action-btn" id="copyAllExtractBtn">📋 Copiar extractos</button>
+    <button class="action-btn info" id="copyAllFullBtn">📑 Copiar todo (extracto + páginas)</button>
+    <button class="action-btn secondary" id="exportBtn">💾 Exportar a TXT</button>
+    <button class="action-btn danger" id="clearBtn">🗑️ Limpiar todo</button>
+  </div>
+
+  <div class="documents-grid" id="documentsGrid">
+    <div class="empty-state">
+      <div class="icon">📭</div>
+      <h3>No hay documentos cargados</h3>
+      <p>Sube hasta 20 archivos PDF para comenzar</p>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <button class="modal-close" id="modalClose">✕</button>
+    <h2 id="modalTitle">Detalle del Documento</h2>
+    <div class="modal-section">
+      <div class="modal-section-title">📝 Extracto</div>
+      <div class="modal-extract" id="modalExtract"></div>
+    </div>
+    <div class="modal-section">
+      <div class="modal-section-title">📄 Páginas y Hojas</div>
+      <div class="modal-pages" id="modalPages"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="action-btn" id="modalCopyExtractBtn">📋 Copiar extracto</button>
+      <button class="action-btn secondary" id="modalCopyPagesBtn">📄 Copiar páginas/hojas</button>
+      <button class="action-btn info" id="modalCopyAllBtn">📑 Copiar todo</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ============ ESTADO GLOBAL ============
+const documents = [];
+let currentFilter = 'all';
+let currentSearch = '';
+let currentModalIndex = -1;
+
+// ============ ELEMENTOS DOM ============
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const documentsGrid = document.getElementById('documentsGrid');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const searchBox = document.getElementById('searchBox');
+const toast = document.getElementById('toast');
+const modal = document.getElementById('modal');
+
+// ============ EVENTOS DE CARGA ============
+uploadZone.addEventListener('click', (e) => {
+  if (e.target.tagName !== 'INPUT') fileInput.click();
+});
+uploadZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  uploadZone.classList.add('dragover');
+});
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', (e) => {
+  handleFiles(e.target.files);
+  fileInput.value = '';
+});
+
+// ============ PROCESAMIENTO DE ARCHIVOS ============
+async function handleFiles(files) {
+  const pdfFiles = Array.from(files).filter(f => 
+    f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+  );
+  
+  if (pdfFiles.length === 0) {
+    showToast('Solo se aceptan archivos PDF', 'error');
+    return;
+  }
+  
+  if (documents.length + pdfFiles.length > 20) {
+    showToast('Máximo 20 PDFs permitidos. Actualmente tienes ' + documents.length, 'error');
+    return;
+  }
+  
+  progressBar.classList.add('active');
+  progressFill.style.width = '0%';
+  
+  for (let i = 0; i < pdfFiles.length; i++) {
+    const file = pdfFiles[i];
+    const doc = {
+      id: Date.now() + i + Math.random(),
+      name: file.name,
+      type: 'loading',
+      pages: 0,
+      sheets: 0,
+      extract: '⏳ Procesando documento...',
+      status: 'loading',
+      fullText: ''
+    };
+    documents.push(doc);
+    renderDocuments();
+    
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const numPages = pdf.numPages;
+      
+      let fullText = '';
+      for (let p = 1; p <= numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const pageText = content.items.map(item => item.str).join(' ');
+        fullText += `\n--- PÁGINA ${p} ---\n` + pageText;
+      }
+      
+      const classification = classifyDocument(fullText, numPages);
+      doc.pages = numPages;
+      doc.sheets = numPages;
+      doc.type = classification.type;
+      doc.extract = classification.extract;
+      doc.fullText = fullText;
+      doc.status = 'ready';
+    } catch (err) {
+      console.error('Error procesando PDF:', err);
+      doc.type = 'error';
+      doc.extract = '❌ Error al procesar el PDF: ' + (err.message || 'Error desconocido');
+      doc.status = 'error';
+    }
+    
+    progressFill.style.width = ((i + 1) / pdfFiles.length * 100) + '%';
+    renderDocuments();
+  }
+  
+  setTimeout(() => progressBar.classList.remove('active'), 800);
+  updateStats();
+}
+
+// ============ CLASIFICACIÓN PRINCIPAL ============
+function classifyDocument(text, numPages) {
+  const normalizedText = text.replace(/\s+/g, ' ').toUpperCase();
+  
+  // COFEPRIS detection
+  const isCofepris = (normalizedText.includes('AVISO DE FUNCIONAMIENTO') || 
+                      normalizedText.includes('AVISO DE FUNCIONAMIENTO Y DE RESPONSABLE SANITARIO')) && 
+                     (normalizedText.includes('RESPONSABLE SANITARIO') || 
+                      normalizedText.includes('COFEPRIS') ||
+                      normalizedText.includes('INSUMOS PARA LA SALUD') ||
+                      normalizedText.includes('FF-COFEPRIS'));
+  
+  if (isCofepris) {
+    let numeroIngreso = 'NO IDENTIFICADO';
+    const patterns = [
+      /N[uú]mero\s+de\s+ingreso\s*[:\-]?\s*([A-Z0-9]{10,20})/i,
+      /ingreso\s+([0-9]{5,}[A-Z]?[0-9]+)/i,
+      /\b([0-9]{10,}[A-Z][0-9]{2,})\b/
+    ];
+    for (const pat of patterns) {
+      const m = text.match(pat);
+      if (m) {
+        numeroIngreso = m[1] ? m[1].trim() : m[0].trim();
+        break;
+      }
+    }
+    
+    const numeroDeletreado = deletrearNumero(numeroIngreso);
+    
+    const extract = `AVISO DE FUNCIONAMIENTO Y DE RESPONSABLE SANITARIO DEL ESTABLECIMIENTO DE INSUMOS PARA LA SALUD, número de ingreso "${numeroIngreso}" (${numeroDeletreado}), y que cuenta con cadena original; sello digital; y código "QR" (código de respuesta rápida).`;
+    
+    return { type: 'cofepris', extract };
+  }
+  
+  // SAT detection
+  const isSat = normalizedText.includes('ACUSE DE MOVIMIENTOS DE ACTUALIZACIÓN DE SITUACIÓN FISCAL') ||
+                (normalizedText.includes('ACUSE') && 
+                 normalizedText.includes('SITUACIÓN FISCAL') && 
+                 normalizedText.includes('ACTUALIZACIÓN'));
+  
+  if (isSat) {
+    let folio = 'NO IDENTIFICADO';
+    const folioMatch = text.match(/RF\d{10,20}/i);
+    if (folioMatch) {
+      folio = folioMatch[0];
+    } else {
+      const f2 = text.match(/FOLIO\s*[:\-]?\s*([A-Z0-9]{10,})/i);
+      if (f2) folio = f2[1];
+    }
+    
+    let fechaTexto = 'NO IDENTIFICADA';
+    const dateMatch = text.match(/(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})/i);
+    if (dateMatch) {
+      const dia = parseInt(dateMatch[1]);
+      const mes = dateMatch[2].toLowerCase();
+      const anio = dateMatch[3];
+      fechaTexto = convertirFechaCompleta(dia, mes, anio);
+    } else {
+      // Try numeric date format DD/MM/YYYY
+      const numDateMatch = text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      if (numDateMatch) {
+        const dia = parseInt(numDateMatch[1]);
+        const mesNum = parseInt(numDateMatch[2]);
+        const anio = numDateMatch[3];
+        const mesesNombres = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+        if (mesNum >= 1 && mesNum <= 12) {
+          fechaTexto = convertirFechaCompleta(dia, mesesNombres[mesNum-1], anio);
+        }
+      }
+    }
+    
+    const folioDeletreado = deletrearNumero(folio);
+    
+    const extract = `ACUSE DE MOVIMIENTOS DE ACTUALIZACIÓN DE SITUACIÓN FISCAL, de ${fechaTexto}, FOLIO "${folio}" (${folioDeletreado}), y que cuenta con cadena original; sello digital; y código "QR" (código de respuesta rápida).`;
+    
+    return { type: 'sat', extract };
+  }
+  
+  // OTROS DOCUMENTOS - Análisis inteligente
+  const analysis = analyzeDocumentContent(text);
+  const extract = buildOtherExtract(text, numPages, analysis);
+  
+  return { type: 'other', extract };
+}
+
+// ============ ANÁLISIS INTELIGENTE DE DOCUMENTOS ============
+function analyzeDocumentContent(text) {
+  const analysis = {
+    detectedType: 'Documento',
+    titles: [],
+    entities: { rfcs: [], curps: [], phones: [], emails: [], dates: [], textDates: [], amounts: [] },
+    people: [],
+    companies: [],
+    addresses: [],
+    keywords: [],
+    summary: '',
+    wordCount: 0,
+    charCount: 0
+  };
+  
+  const cleanText = text.replace(/\s+/g, ' ').trim();
+  analysis.wordCount = cleanText.split(/\s+/).length;
+  analysis.charCount = cleanText.length;
+  
+  // 1. DETECTAR TIPO DE DOCUMENTO
+  const docTypes = [
+    { pattern: /CONTRATO|CONVENIO/i, type: 'Contrato/Convenio' },
+    { pattern: /FACTURA|INVOICE/i, type: 'Factura' },
+    { pattern: /RECIBO|RECEIPT/i, type: 'Recibo' },
+    { pattern: /CERTIFICADO|CERTIFICATE/i, type: 'Certificado' },
+    { pattern: /DIPLOMA/i, type: 'Diploma/Certificado Académico' },
+    { pattern: /CURRICULUM|CV\b|HOJA DE VIDA/i, type: 'Curriculum Vitae' },
+    { pattern: /ACTA DE NACIMIENTO/i, type: 'Acta de Nacimiento' },
+    { pattern: /ACTA DE MATRIMONIO/i, type: 'Acta de Matrimonio' },
+    { pattern: /ACTA DE DEFUNCION/i, type: 'Acta de Defunción' },
+    { pattern: /COMPROBANTE DE DOMICILIO/i, type: 'Comprobante de Domicilio' },
+    { pattern: /PERMISO|LICENCIA/i, type: 'Permiso/Licencia' },
+    { pattern: /OFICIO/i, type: 'Oficio' },
+    { pattern: /NOTA DE VENTA|TICKET|VOUCHER/i, type: 'Nota de Venta/Ticket' },
+    { pattern: /ORDEN DE COMPRA/i, type: 'Orden de Compra' },
+    { pattern: /COTIZACI[OÓ]N/i, type: 'Cotización' },
+    { pattern: /PRESUPUESTO/i, type: 'Presupuesto' },
+    { pattern: /MANUAL/i, type: 'Manual' },
+    { pattern: /N[OÓ]MINA|PAYROLL/i, type: 'Nómina' },
+    { pattern: /DECLARACI[OÓ]N/i, type: 'Declaración' },
+    { pattern: /SOLICITUD/i, type: 'Solicitud' },
+    { pattern: /INFORME/i, type: 'Informe' },
+    { pattern: /ACTA/i, type: 'Acta' },
+    { pattern: /ESCRITURA/i, type: 'Escritura' },
+    { pattern: /PAGAR[EÉ]/i, type: 'Pagaré' },
+    { pattern: /T[ÍI]TULO/i, type: 'Título' },
+    { pattern: /RESOLUCI[OÓ]N/i, type: 'Resolución' },
+    { pattern: /SENTENCIA/i, type: 'Sentencia' },
+    { pattern: /DEMANDA/i, type: 'Demanda' },
+    { pattern: /AMPARO/i, type: 'Amparo' },
+    { pattern: /ACUERDO/i, type: 'Acuerdo' },
+    { pattern: /NOTIFICACI[OÓ]N/i, type: 'Notificación' },
+    { pattern: /INVITACI[OÓ]N/i, type: 'Invitación' },
+    { pattern: /MEMOR[ÁA]NDUM/i, type: 'Memorándum' },
+    { pattern: /REPORTE|REPORT/i, type: 'Reporte' },
+    { pattern: /POL[ÍI]TICA/i, type: 'Política' }
+  ];
+  
+  for (const dt of docTypes) {
+    if (dt.pattern.test(cleanText)) {
+      analysis.detectedType = dt.type;
+      break;
+    }
+  }
+  
+  // 2. EXTRAER TÍTULOS (primeras líneas significativas)
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+  const titleCandidates = lines.slice(0, 20).filter(l => {
+    const len = l.length;
+    if (len < 5 || len > 150) return false;
+    if (/^---/.test(l)) return false;
+    if (/^P[ÁA]GINA\s+\d+/i.test(l)) return false;
+    return true;
+  });
+  analysis.titles = titleCandidates.slice(0, 4);
+  
+  // 3. EXTRAER RFCs
+  const rfcRegex = /\b[A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3}\b/g;
+  analysis.entities.rfcs = [...new Set(cleanText.match(rfcRegex) || [])].slice(0, 10);
+  
+  // 4. EXTRAER CURPs
+  const curpRegex = /\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g;
+  analysis.entities.curps = [...new Set(cleanText.match(curpRegex) || [])].slice(0, 5);
+  
+  // 5. EXTRAER TELÉFONOS
+  const phoneRegex = /(?:\+?52\s?)?(?:\(\d{2,3}\)|\d{2,3})[\s.\-]?\d{3,4}[\s.\-]?\d{4}\b/g;
+  analysis.entities.phones = [...new Set(cleanText.match(phoneRegex) || [])].slice(0, 5);
+  
+  // 6. EXTRAER EMAILS
+  const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+  analysis.entities.emails = [...new Set(cleanText.match(emailRegex) || [])].slice(0, 5);
+  
+  // 7. EXTRAER FECHAS NUMÉRICAS
+  const dateRegex = /\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/g;
+  analysis.entities.dates = [...new Set(cleanText.match(dateRegex) || [])].slice(0, 5);
+  
+  // 8. EXTRAER FECHAS EN TEXTO
+  const textDateRegex = /\b(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})\b/gi;
+  analysis.entities.textDates = [...new Set(cleanText.match(textDateRegex) || [])].slice(0, 3);
+  
+  // 9. EXTRAER MONTOS
+  const amountRegex = /\$\s?[\d,]+(?:\.\d{2})?(?:\s+(?:MXN|USD|EUR))?/g;
+  analysis.entities.amounts = [...new Set(cleanText.match(amountRegex) || [])].slice(0, 5);
+  
+  // 10. EXTRAER NOMBRES DE PERSONAS
+  const people = new Set();
+  
+  // Patrón: "Nombre(s): X" + "Primer apellido: Y" + "Segundo apellido: Z"
+  const fullPersonRegex = /Nombre\(s\)\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*)[\s\S]{0,200}?Primer\s+[Aa]pellido\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)[\s\S]{0,200}?Segundo\s+[Aa]pellido\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)/g;
+  let match;
+  while ((match = fullPersonRegex.exec(cleanText)) !== null) {
+    people.add(`${match[1].trim()} ${match[2].trim()} ${match[3].trim()}`);
+  }
+  
+  // Patrón con títulos: "Lic./C./Ing./Dr./Mtro./Mtra. X Y Z"
+  const titlePersonRegex = /(?:Lic\.|C\.|Ing\.|Dr\.|Dra\.|Mtro\.|Mtra\.|Arq\.|Licda\.)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/g;
+  while ((match = titlePersonRegex.exec(cleanText)) !== null) {
+    const name = match[1].trim();
+    if (name.length > 3 && name.length < 80) people.add(name);
+  }
+  
+  // Patrón: "Nombre: X Y Z" (sin apellidos separados)
+  const simpleNameRegex = /(?:Nombre(?:s)?|Representante|Director|Gerente|Solicitante)\s*:?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3})/g;
+  while ((match = simpleNameRegex.exec(cleanText)) !== null) {
+    const name = match[1].trim();
+    if (name.length > 3 && name.length < 80 && !/^(de|del|la|el|los|las)\s/i.test(name)) {
+      people.add(name);
+    }
+  }
+  
+  analysis.people = [...people].slice(0, 10);
+  
+  // 11. EXTRAER EMPRESAS
+  const companies = new Set();
+  const companyRegex = /(?:Raz[óo]n\s+social|Denominaci[óo]n|Empresa|Nombre\s+del\s+establecimiento|Denominaci[óo]n\/Raz[óo]n\s+Social)\s*:?\s*([A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ\s.,&]+?)(?:\n|Representante|RFC|Domicilio|Calle|Tel[ée]fono|C\.P\.|$)/gim;
+  while ((match = companyRegex.exec(cleanText)) !== null) {
+    const c = match[1].trim();
+    if (c.length > 3 && c.length < 100 && !/^(de|del|la|el)\s/i.test(c)) {
+      companies.add(c);
+    }
+  }
+  analysis.companies = [...companies].slice(0, 5);
+  
+  // 12. EXTRAER CÓDIGOS POSTALES
+  const cpRegex = /(?:C[óo]digo\s+[Pp]ostal|C\.P\.?|CP)\s*:?\s*(\d{5})/g;
+  const cps = [...new Set(cleanText.match(cpRegex) || [])];
+  analysis.addresses = cps.map(cp => `C.P. ${cp}`).slice(0, 5);
+  
+  // 13. PALABRAS CLAVE más frecuentes
+  const stopwords = new Set(['de','la','el','en','y','que','los','del','se','las','por','un','con','para','su','no','es','al','como','mas','o','si','sin','sobre','entre','hasta','desde','son','fue','ser','ha','hay','este','esta','eso','esa','the','and','of','to','a','is','it','for','are','was','be','has','had','but','were','been','have','they','she','he','we','you','i','me','my','your','his','her','our','their','them','who','which','what','when','where','why','how','all','each','every','both','few','more','most','other','some','such','nor','not','only','own','same','so','than','too','very','can','will','just','don','should','now','url','http','https','www','com','mx','gob','tipo','nombre','numero','fecha','datos','pagina','paginas']);
+  const words = cleanText.toLowerCase().split(/\s+/).filter(w => w.length > 5 && !stopwords.has(w) && !/^\d+$/.test(w) && !/^[\-\_\.,;:]+$/.test(w));
+  const wordFreq = {};
+  words.forEach(w => { wordFreq[w] = (wordFreq[w] || 0) + 1; });
+  analysis.keywords = Object.entries(wordFreq)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([w]) => w);
+  
+  // 14. RESUMEN: primeras líneas significativas
+  const meaningfulLines = lines.filter(l => {
+    if (l.length < 20 || l.length > 500) return false;
+    if (/^---/.test(l)) return false;
+    if (/^P[ÁA]GINA\s+\d+/i.test(l)) return false;
+    if (/^(GOBIERNO|COMISI[OÓ]N|SECRETAR[ÍI]A)/i.test(l)) return false;
+    return true;
+  }).slice(0, 6);
+  analysis.summary = meaningfulLines.join('\n').substring(0, 1000);
+  
+  return analysis;
+}
+
+function buildOtherExtract(text, numPages, analysis) {
+  let extract = `📋 ${analysis.detectedType.toUpperCase()}\n`;
+  extract += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
+  
+  // Títulos detectados
+  if (analysis.titles.length > 0) {
+    extract += `\n📌 ENCABEZADO/TÍTULO:\n`;
+    analysis.titles.slice(0, 3).forEach(t => {
+      const clean = t.replace(/\s+/g, ' ').trim();
+      if (clean.length > 5) {
+        extract += `  • ${clean.length > 150 ? clean.substring(0, 150) + '...' : clean}\n`;
+      }
+    });
+  }
+  
+  // Resumen del contenido
+  if (analysis.summary) {
+    extract += `\n📝 CONTENIDO PRINCIPAL:\n`;
+    const summaryLines = analysis.summary.split('\n').slice(0, 4);
+    summaryLines.forEach(l => {
+      const trimmed = l.trim();
+      if (trimmed.length > 15) {
+        extract += `  "${trimmed.length > 180 ? trimmed.substring(0, 180) + '...' : trimmed}"\n`;
+      }
+    });
+  }
+  
+  // Empresas
+  if (analysis.companies.length > 0) {
+    extract += `\n🏢 EMPRESAS/RAZONES SOCIALES:\n`;
+    analysis.companies.forEach(c => { extract += `  • ${c}\n`; });
+  }
+  
+  // Personas
+  if (analysis.people.length > 0) {
+    extract += `\n👥 PERSONAS MENCIONADAS:\n`;
+    analysis.people.forEach(p => { extract += `  • ${p}\n`; });
+  }
+  
+  // RFCs
+  if (analysis.entities.rfcs.length > 0) {
+    extract += `\n🆔 RFCs ENCONTRADOS:\n`;
+    analysis.entities.rfcs.forEach(r => { extract += `  • ${r}\n`; });
+  }
+  
+  // CURPs
+  if (analysis.entities.curps.length > 0) {
+    extract += `\n🪪 CURPs ENCONTRADAS:\n`;
+    analysis.entities.curps.forEach(c => { extract += `  • ${c}\n`; });
+  }
+  
+  // Fechas
+  const allDates = [...(analysis.entities.textDates || []), ...analysis.entities.dates];
+  if (allDates.length > 0) {
+    extract += `\n📅 FECHAS DETECTADAS:\n`;
+    [...new Set(allDates)].forEach(d => { extract += `  • ${d}\n`; });
+  }
+  
+  // Montos
+  if (analysis.entities.amounts.length > 0) {
+    extract += `\n💰 MONTOS:\n`;
+    analysis.entities.amounts.forEach(a => { extract += `  • ${a}\n`; });
+  }
+  
+  // Contactos
+  if (analysis.entities.phones.length > 0 || analysis.entities.emails.length > 0) {
+    extract += `\n📞 CONTACTO:\n`;
+    analysis.entities.phones.forEach(p => { extract += `  • Tel: ${p}\n`; });
+    analysis.entities.emails.forEach(e => { extract += `  • Email: ${e}\n`; });
+  }
+  
+  // Direcciones
+  if (analysis.addresses.length > 0) {
+    extract += `\n📍 UBICACIONES:\n`;
+    analysis.addresses.forEach(a => { extract += `  • ${a}\n`; });
+  }
+  
+  // Palabras clave
+  if (analysis.keywords.length > 0) {
+    extract += `\n🔑 PALABRAS CLAVE:\n  ${analysis.keywords.join(', ')}\n`;
+  }
+  
+  // Estadísticas
+  extract += `\n📊 ESTADÍSTICAS:\n`;
+  extract += `  • Palabras: ${analysis.wordCount.toLocaleString('es-MX')}\n`;
+  extract += `  • Caracteres: ${analysis.charCount.toLocaleString('es-MX')}\n`;
+  
+  return extract;
+}
+
+// ============ UTILIDADES ============
+function deletrearNumero(num) {
+  if (!num || num === 'NO IDENTIFICADO') return 'NO IDENTIFICADO';
+  const map = {
+    '0': 'cero', '1': 'uno', '2': 'dos', '3': 'tres', '4': 'cuatro',
+    '5': 'cinco', '6': 'seis', '7': 'siete', '8': 'ocho', '9': 'nueve',
+    'A': 'A', 'B': 'B', 'C': 'C', 'D': 'D', 'E': 'E', 'F': 'F',
+    'G': 'G', 'H': 'H', 'I': 'I', 'J': 'J', 'K': 'K', 'L': 'L',
+    'M': 'M', 'N': 'N', 'O': 'O', 'P': 'P', 'Q': 'Q', 'R': 'R',
+    'S': 'S', 'T': 'T', 'U': 'U', 'V': 'V', 'W': 'W', 'X': 'X',
+    'Y': 'Y', 'Z': 'Z'
+  };
+  return num.toUpperCase().split('').map(c => map[c] || c).join(', ');
+}
+
+function numeroATexto(n) {
+  if (n === 0) return '';
+  const unidades = ['', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'];
+  const decenas = ['', 'diez', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+  const especiales = { 11: 'once', 12: 'doce', 13: 'trece', 14: 'catorce', 15: 'quince',
+                       16: 'dieciséis', 17: 'diecisiete', 18: 'dieciocho', 19: 'diecinueve',
+                       21: 'veintiuno', 22: 'veintidós', 23: 'veintitrés', 24: 'veinticuatro',
+                       25: 'veinticinco', 26: 'veintiséis', 27: 'veintisiete', 28: 'veintiocho', 29: 'veintinueve' };
+  
+  if (especiales[n]) return especiales[n];
+  if (n < 10) return unidades[n];
+  if (n < 20) return 'dieci' + unidades[n - 10];
+  if (n < 30) return n === 20 ? 'veinte' : 'veinti' + unidades[n - 20];
+  if (n < 100) {
+    const d = Math.floor(n / 10);
+    const u = n % 10;
+    return u === 0 ? decenas[d] : decenas[d] + ' y ' + unidades[u];
+  }
+  return n.toString();
+}
+
+function convertirFechaCompleta(dia, mes, anio) {
+  const meses = {
+    'enero': 'enero', 'febrero': 'febrero', 'marzo': 'marzo', 'abril': 'abril',
+    'mayo': 'mayo', 'junio': 'junio', 'julio': 'julio', 'agosto': 'agosto',
+    'septiembre': 'septiembre', 'octubre': 'octubre', 'noviembre': 'noviembre',
+    'diciembre': 'diciembre'
+  };
+  const numeros = {
+    1: 'uno', 2: 'dos', 3: 'tres', 4: 'cuatro', 5: 'cinco',
+    6: 'seis', 7: 'siete', 8: 'ocho', 9: 'nueve', 10: 'diez',
+    11: 'once', 12: 'doce', 13: 'trece', 14: 'catorce', 15: 'quince',
+    16: 'dieciséis', 17: 'diecisiete', 18: 'dieciocho', 19: 'diecinueve',
+    20: 'veinte', 21: 'veintiuno', 22: 'veintidós', 23: 'veintitrés',
+    24: 'veinticuatro', 25: 'veinticinco', 26: 'veintiséis', 27: 'veintisiete',
+    28: 'veintiocho', 29: 'veintinueve', 30: 'treinta', 31: 'treinta y uno'
+  };
+  
+  const anioStr = anio.toString();
+  let anioCompleto = '';
+  if (anioStr.length === 4) {
+    const miles = parseInt(anioStr.substring(0, 2));
+    const centenas = parseInt(anioStr.substring(2, 4));
+    const milesTexto = { 
+      19: 'diecinueve', 
+      20: 'dos mil', 
+      21: 'veintiún', 
+      22: 'veintidós',
+      23: 'veintitrés',
+      24: 'veinticuatro',
+      25: 'veinticinco',
+      26: 'veintiséis'
+    };
+    const milesStr = milesTexto[miles] || numeroATexto(miles);
+    const centStr = centenas === 0 ? '' : numeroATexto(centenas);
+    anioCompleto = (milesStr + ' ' + centStr).trim();
+  }
+  
+  return `${numeros[dia] || dia} de ${meses[mes] || mes} de ${anioCompleto}`;
+}
+
+function getPagesText(doc) {
+  return `El documento contiene ${doc.pages} página(s) y ${doc.sheets} hoja(s).`;
+}
+
+function getFullText(doc) {
+  return `${doc.extract}\n\n${getPagesText(doc)}`;
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ============ RENDERIZADO ============
+function renderDocuments() {
+  const filtered = documents.filter(doc => {
+    const matchFilter = currentFilter === 'all' || doc.type === currentFilter;
+    const term = currentSearch.toLowerCase();
+    const matchSearch = !term || 
+      doc.name.toLowerCase().includes(term) || 
+      doc.extract.toLowerCase().includes(term);
+    return matchFilter && matchSearch;
+  });
+  
+  if (documents.length === 0) {
+    documentsGrid.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">📭</div>
+        <h3>No hay documentos cargados</h3>
+        <p>Sube hasta 20 archivos PDF para comenzar</p>
+      </div>`;
+    return;
+  }
+  
+  if (filtered.length === 0) {
+    documentsGrid.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">🔍</div>
+        <h3>No se encontraron resultados</h3>
+        <p>Prueba con otros filtros o términos de búsqueda</p>
+      </div>`;
+    return;
+  }
+  
+  documentsGrid.innerHTML = filtered.map((doc) => {
+    const realIndex = documents.indexOf(doc);
+    const typeLabel = {
+      'loading': '⏳ Procesando',
+      'cofepris': '🏥 COFEPRIS',
+      'sat': '💼 SAT',
+      'other': '📄 Analizado',
+      'error': '❌ Error'
+    };
+    const badgeClass = {
+      'loading': 'badge-loading',
+      'cofepris': 'badge-cofepris',
+      'sat': 'badge-sat',
+      'other': 'badge-other',
+      'error': 'badge-error'
+    };
+    
+    const pagesSection = doc.pages > 0 ? `
+      <div class="doc-pages-box">
+        <div class="pages-info">
+          <span>📄 Páginas: <strong>${doc.pages}</strong></span>
+          <span>📑 Hojas: <strong>${doc.sheets}</strong></span>
+        </div>
+        <button class="doc-btn pages-btn" data-action="copyPages" data-index="${realIndex}">📋 Copiar</button>
+      </div>
+    ` : '';
+    
+    return `
+      <div class="doc-card type-${doc.type}">
+        <div class="doc-header">
+          <span class="doc-number">#${realIndex + 1}</span>
+          <span class="doc-type-badge ${badgeClass[doc.type]}">${typeLabel[doc.type]}</span>
+        </div>
+        <div class="doc-name" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</div>
+        <div class="doc-extract">${escapeHtml(doc.extract)}</div>
+        ${pagesSection}
+        <div class="doc-actions">
+          <button class="doc-btn" data-action="copyExtract" data-index="${realIndex}">📋 Copiar extracto</button>
+          <button class="doc-btn" data-action="viewFull" data-index="${realIndex}">👁️ Ver todo</button>
+          <button class="doc-btn delete" data-action="deleteDoc" data-index="${realIndex}">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+  
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('statTotal').textContent = documents.length;
+  document.getElementById('statCofepris').textContent = documents.filter(d => d.type === 'cofepris').length;
+  document.getElementById('statSat').textContent = documents.filter(d => d.type === 'sat').length;
+  document.getElementById('statOther').textContent = documents.filter(d => d.type === 'other').length;
+}
+
+// ============ EVENT DELEGATION PARA BOTONES DINÁMICOS ============
+documentsGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  
+  const action = btn.dataset.action;
+  const index = parseInt(btn.dataset.index);
+  
+  if (isNaN(index) || !documents[index]) return;
+  
+  switch (action) {
+    case 'copyExtract':
+      copyExtract(index);
+      break;
+    case 'copyPages':
+      copyPages(index);
+      break;
+    case 'viewFull':
+      viewFull(index);
+      break;
+    case 'deleteDoc':
+      deleteDoc(index);
+      break;
+  }
+});
+
+// ============ FILTROS Y BÚSQUEDA ============
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    renderDocuments();
+  });
+});
+
+searchBox.addEventListener('input', (e) => {
+  currentSearch = e.target.value;
+  renderDocuments();
+});
+
+// ============ ACCIONES GLOBALES ============
+document.getElementById('copyAllExtractBtn').addEventListener('click', () => {
+  const filtered = documents.filter(doc => {
+    const matchFilter = currentFilter === 'all' || doc.type === currentFilter;
+    const term = currentSearch.toLowerCase();
+    const matchSearch = !term || 
+      doc.name.toLowerCase().includes(term) || 
+      doc.extract.toLowerCase().includes(term);
+    return matchFilter && matchSearch && doc.status === 'ready';
+  });
+  
+  if (filtered.length === 0) {
+    showToast('No hay extractos para copiar', 'error');
+    return;
+  }
+  
+  const allText = filtered.map((doc, i) => {
+    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n${doc.extract}\n`;
+  }).join('\n' + '='.repeat(60) + '\n\n');
+  
+  copyToClipboard(allText, `✓ Extractos de ${filtered.length} documento(s) copiados`);
+});
+
+document.getElementById('copyAllFullBtn').addEventListener('click', () => {
+  const filtered = documents.filter(doc => {
+    const matchFilter = currentFilter === 'all' || doc.type === currentFilter;
+    const term = currentSearch.toLowerCase();
+    const matchSearch = !term || 
+      doc.name.toLowerCase().includes(term) || 
+      doc.extract.toLowerCase().includes(term);
+    return matchFilter && matchSearch && doc.status === 'ready';
+  });
+  
+  if (filtered.length === 0) {
+    showToast('No hay documentos para copiar', 'error');
+    return;
+  }
+  
+  const allText = filtered.map((doc, i) => {
+    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n[EXTRACTO]\n${doc.extract}\n\n[PÁGINAS Y HOJAS]\n${getPagesText(doc)}\n`;
+  }).join('\n' + '='.repeat(60) + '\n\n');
+  
+  copyToClipboard(allText, `✓ Información completa de ${filtered.length} documento(s) copiada`);
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const filtered = documents.filter(doc => doc.status === 'ready');
+  if (filtered.length === 0) {
+    showToast('No hay documentos para exportar', 'error');
+    return;
+  }
+  
+  const allText = filtered.map((doc, i) => {
+    return `=== Documento ${i + 1}: ${doc.name} ===\nTipo: ${doc.type.toUpperCase()}\n\n[EXTRACTO]\n${doc.extract}\n\n[PÁGINAS Y HOJAS]\n${getPagesText(doc)}\n`;
+  }).join('\n' + '='.repeat(60) + '\n\n');
+  
+  const blob = new Blob([allText], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `extractos_pdf_${new Date().toISOString().slice(0,10)}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`✓ ${filtered.length} documento(s) exportado(s)`);
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (documents.length === 0) {
+    showToast('No hay documentos para eliminar', 'error');
+    return;
+  }
+  if (confirm(`¿Eliminar los ${documents.length} documento(s)?`)) {
+    documents.length = 0;
+    renderDocuments();
+    showToast('✓ Documentos eliminados');
+  }
+});
+
+// ============ MODAL ============
+function viewFull(idx) {
+  const doc = documents[idx];
+  if (!doc) return;
+  
+  currentModalIndex = idx;
+  document.getElementById('modalTitle').textContent = doc.name;
+  document.getElementById('modalExtract').textContent = doc.extract;
+  document.getElementById('modalPages').textContent = doc.pages > 0 ? getPagesText(doc) : 'Información no disponible';
+  modal.classList.add('active');
+}
+
+document.getElementById('modalClose').addEventListener('click', () => {
+  modal.classList.remove('active');
+  currentModalIndex = -1;
+});
+
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) {
+    modal.classList.remove('active');
+    currentModalIndex = -1;
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && modal.classList.contains('active')) {
+    modal.classList.remove('active');
+    currentModalIndex = -1;
+  }
+});
+
+document.getElementById('modalCopyExtractBtn').addEventListener('click', () => {
+  if (currentModalIndex >= 0 && documents[currentModalIndex]) {
+    copyToClipboard(documents[currentModalIndex].extract, '✓ Extracto copiado');
+  }
+});
+
+document.getElementById('modalCopyPagesBtn').addEventListener('click', () => {
+  if (currentModalIndex >= 0 && documents[currentModalIndex]) {
+    copyToClipboard(getPagesText(documents[currentModalIndex]), '✓ Páginas y hojas copiadas');
+  }
+});
+
+document.getElementById('modalCopyAllBtn').addEventListener('click', () => {
+  if (currentModalIndex >= 0 && documents[currentModalIndex]) {
+    copyToClipboard(getFullText(documents[currentModalIndex]), '✓ Todo copiado');
+  }
+});
+
+// ============ FUNCIONES DE COPIAR Y ELIMINAR ============
+function copyExtract(idx) {
+  const doc = documents[idx];
+  if (!doc) return;
+  copyToClipboard(doc.extract, '✓ Extracto copiado al portapapeles');
+}
+
+function copyPages(idx) {
+  const doc = documents[idx];
+  if (!doc) return;
+  copyToClipboard(getPagesText(doc), '✓ Páginas y hojas copiadas');
+}
+
+function deleteDoc(idx) {
+  if (!documents[idx]) return;
+  const name = documents[idx].name;
+  if (confirm(`¿Eliminar "${name}"?`)) {
+    documents.splice(idx, 1);
+    renderDocuments();
+    showToast('✓ Documento eliminado');
+  }
+}
+
+function copyToClipboard(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast(successMsg);
+    }).catch(() => {
+      fallbackCopy(text, successMsg);
+    });
+  } else {
+    fallbackCopy(text, successMsg);
+  }
+}
+
+function fallbackCopy(text, successMsg) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) {
+      showToast(successMsg);
+    } else {
+      showToast('Error al copiar', 'error');
+    }
+  } catch (e) {
+    showToast('Error al copiar: ' + e.message, 'error');
+  }
+}
+
+function showToast(msg, type = 'success') {
+  toast.textContent = msg;
+  toast.className = 'toast show' + (type === 'error' ? ' error' : '');
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(() => {
+    toast.classList.remove('show');
+  }, 3000);
+}
+
+// ============ INICIALIZACIÓN ============
+renderDocuments();
+</script>
+</body>
+</html>
